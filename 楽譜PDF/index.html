@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f6f8">
+<title>楽譜PDF 印刷アシスタント</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#20242b;background:#f5f6f8;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;padding:20px 14px 48px}
+main{max-width:980px;margin:0 auto}
+h1{font-size:1.45rem;margin:0 0 6px}
+h2{font-size:1.08rem;margin:0}
+p{line-height:1.65}
+.sub{color:#626b78;margin:0 0 20px;font-size:.92rem}
+.panel{background:#fff;border:1px solid #dfe3e8;border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 1px 2px #17203308}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.step{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#e9eef8;color:#244a85;font-weight:700;margin-right:8px}
+.upload{border:2px dashed #aeb8c5;border-radius:12px;padding:22px 14px;text-align:center;background:#fafbfc}
+.upload input{max-width:100%;margin-top:12px}
+button,.download{font:inherit;border:1px solid #cbd2dc;background:#fff;color:#20242b;border-radius:9px;padding:10px 13px;cursor:pointer}
+button.primary{background:#2459a6;color:white;border-color:#2459a6;font-weight:650}
+button.danger{color:#a52a2a}
+button:disabled{opacity:.45;cursor:not-allowed}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.hint,.status{font-size:.88rem;color:#657080}
+.status{margin-top:10px;min-height:1.4em}
+.page-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.page-card{position:relative;border:2px solid #e0e4ea;border-radius:10px;padding:8px;background:#fff;min-width:0;cursor:grab;touch-action:pan-y}
+.page-card.selected{border-color:#2864b5;background:#f2f7ff}
+.page-card.sortable-ghost{opacity:.35}
+.page-card canvas{display:block;width:100%;height:auto;aspect-ratio:1/1.414;object-fit:contain;background:#f0f1f3;border-radius:4px}
+.page-card .blank-preview{aspect-ratio:1/1.414;background:#fff;border:1px solid #e6e8eb;border-radius:4px;display:grid;place-items:center;color:#9aa2ad}
+.page-no{font-weight:750;font-size:.95rem;margin-top:7px}
+.page-meta{font-size:.75rem;color:#687383;overflow-wrap:anywhere;min-height:2.2em}
+.card-tag{position:absolute;top:13px;left:13px;background:#20242bcc;color:#fff;padding:2px 6px;border-radius:5px;font-size:.7rem}
+.empty{padding:25px 12px;text-align:center;color:#7b8491;border:1px dashed #d4d9e0;border-radius:10px}
+.result-list{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.num{font-variant-numeric:tabular-nums;background:#eef1f5;border-radius:6px;padding:5px 8px;font-size:.85rem}
+.num.blank{background:#fff2d8;color:#805600;border:1px solid #f1d99d}
+a.download{display:inline-block;text-decoration:none;background:#2459a6;color:white;border-color:#2459a6;font-weight:650}
+.note{background:#f7f9fc;border-radius:9px;padding:10px 12px;font-size:.85rem;color:#596474;line-height:1.6}
+footer{font-size:.78rem;color:#7b8491;text-align:center;margin-top:22px}
+@media(max-width:520px){body{padding:14px 10px 36px}.panel{padding:13px}.page-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.page-card{padding:6px}.page-meta{font-size:.68rem}.actions button{flex:1 1 auto}}
+
+/* 用紙を個別に折って重ねた印刷結果を確認する閲覧ビュー */
+.reader{margin-top:16px;background:#f7f9fd;border:1px solid #dbe2eb;border-radius:12px;padding:14px}
+.reader-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center}
+.reader-controls{display:flex;justify-content:center;flex-wrap:wrap;gap:9px;margin:12px 0;align-items:center}
+.reader-controls button{min-width:92px}
+.reader-stage{background:#dbe3ee;border-radius:11px;min-height:280px;display:flex;align-items:center;justify-content:center;padding:18px 10px;touch-action:pan-y;user-select:none}
+.reader-book{display:flex;justify-content:center;width:min(100%,680px);min-height:245px;filter:drop-shadow(2px 6px 7px #35445c3b)}
+.reader-paper{position:relative;width:min(48%,320px);min-width:0;background:#fff;border:1px solid #bdc7d5;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;overflow:hidden}
+.reader-paper:first-child{border-right:2px solid #8694a8}.reader-paper:last-child{border-left:2px solid #8694a8}.reader-book.inside .reader-paper:first-child{border-right:2px solid #fff}.reader-book.inside .reader-paper:last-child{border-left:2px solid #fff}
+.reader-paper .paper-image{width:100%;aspect-ratio:1/1.414;display:flex;align-items:center;justify-content:center;min-height:0}.reader-paper img{display:block;width:100%;height:100%;object-fit:contain}
+.reader-paper .vacant{color:#94a0ac;font-size:.9rem}
+.reader-paper .label{display:block;position:static;flex-shrink:0;font-size:.76rem;background:#ecf2fa;border-top:1px solid #cbd5e1;padding:7px 5px;color:#26364c;text-align:center;overflow-wrap:anywhere;line-height:1.4}
+.reader-paper.solo{margin:auto;width:min(48%,320px)}
+.reader-paper.solo:first-child,.reader-paper.solo:last-child{border:1px solid #bdc7d5}
+.reader-meta{margin-top:9px;color:#48566a;font-size:.87rem;text-align:center}
+.reader-navigator{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.reader-navigator button{padding:7px 9px;font-size:.84rem}.reader-navigator .active{background:#2459a6;color:white}
+@media(max-width:520px){.reader{padding:10px}.reader-stage{min-height:225px;padding:12px 4px}.reader-book{min-height:195px}.reader-controls button{min-width:75px}.reader-paper .label{font-size:.62rem}}
+</style>
+</head>
+<body>
+<main>
+  <h1>楽譜PDF 印刷アシスタント</h1>
+  <p class="sub">複数の楽譜PDFをページ単位で並べ替え、A3両面印刷・折り重ね用の順番に変換します。</p>
+
+  <section class="panel">
+    <div class="panel-head"><h2><span class="step">1</span>PDFをアップロード</h2></div>
+    <div class="upload">
+      <strong>PDFファイルをまとめて選択</strong><br>
+      <span class="hint">複数ファイルを選択できます。選択したPDFはこのブラウザ内で処理します。</span><br>
+      <input id="fileInput" type="file" accept="application/pdf,.pdf" multiple>
+    </div>
+    <div id="uploadStatus" class="status" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2><span class="step">2</span>ページ順序を編集</h2>
+      <span id="pageCount" class="hint">0ページ</span>
+    </div>
+    <p class="hint">ページを長押ししてドラッグすると順番を変更できます。カードをタップすると選択できます。</p>
+    <div class="actions" style="margin-bottom:12px">
+      <button id="addBlankBtn" disabled>＋ 選択位置の後に白紙を追加</button>
+      <button id="appendBlankBtn" disabled>＋ 最後に白紙を追加</button>
+      <button id="deleteBtn" class="danger" disabled>選択ページを削除</button>
+    </div>
+    <div id="pageGrid" class="page-grid"><div class="empty" style="grid-column:1/-1">PDFをアップロードすると、ページがここに表示されます。</div></div>
+    <div id="editStatus" class="status" aria-live="polite"></div>
+    <div class="reader" aria-label="印刷後の冊子確認">
+      <div class="reader-head"><h2>印刷後の仕上がりをめくって確認</h2><span id="readerSummary" class="hint">0枚</span></div>
+      <p class="hint">A3の各用紙を両面印刷して個別に二つ折りし、順に重ねた状態の読み順です。一般的な中綴じ冊子の面付けではありません。</p>
+      <div class="reader-controls">
+        <button id="readerPrev" type="button" disabled>◀ 前へ</button>
+        <strong id="readerPosition" aria-live="polite">PDF未読込</strong>
+        <button id="readerNext" type="button" disabled>次へ ▶</button>
+      </div>
+      <div class="reader-stage" id="readerStage" aria-label="左右スワイプでページをめくる">
+        <div id="readerBook" class="reader-book"><div class="empty">PDFを読み込んでください。</div></div>
+      </div>
+      <div class="reader-meta" id="readerMeta"></div>
+      <div class="reader-navigator" id="readerSheets"></div>
+      <p class="hint">最初の用紙の表側から、内側の見開き、用紙どうしの境目（N枚目の裏側とN+1枚目の表側）、次の用紙の内側、という順で確認します。左右スワイプ・矢印キーにも対応します。余り1・2ページはそのまま表示し、余り3ページのみ白紙を1ページ追加します。</p>
+    </div>
+
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2><span class="step">3</span>印刷順序に変換</h2></div>
+    <p class="hint">4ページごとに「2、3、4、1」の順に並べ替えます。最後に3ページ余る場合は「2、3、白紙、1」の順にします。</p>
+    <button id="convertBtn" class="primary" disabled>印刷順序に変換</button>
+    <div id="convertStatus" class="status" aria-live="polite"></div>
+    <div id="resultArea" hidden>
+      <strong>変換後のページ順</strong>
+      <div id="resultList" class="result-list"></div>
+      <div class="note">番号は編集画面でのページ番号です。「白紙」は変換時に自動挿入されたページです。元のページは変更されません。</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2><span class="step">4</span>印刷用PDFを作成</h2></div>
+    <p class="hint">変換結果を1つのPDFにまとめます。</p>
+    <button id="makePdfBtn" class="primary" disabled>印刷用PDFを作成</button>
+    <div id="pdfStatus" class="status" aria-live="polite"></div>
+    <div id="downloadArea" style="margin-top:10px"></div>
+  </section>
+
+  <div class="note">
+    <strong>処理について</strong><br>
+    PDFの読み込み・ページ表示・並べ替え・PDF生成は、原則としてお使いのブラウザ内で行います。PDFファイルをこのアプリの運営者へアップロードする仕組みはありません。大きなPDFやページ数の多いPDFでは、スマートフォンのメモリ不足により処理できない場合があります。
+  </div>
+  <footer>このページは静的Webアプリです。サーバー側のPDF処理は使用しません。</footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const state = {
+    sources: [],
+    pages: [],
+    selectedId: null,
+    printPages: null,
+    generatedUrl: null,
+    sortable: null,
+    nextId: 1
+  };
+
+  if (!window.pdfjsLib || !window.PDFLib || !window.Sortable) {
+    $("uploadStatus").textContent = "必要なライブラリを読み込めませんでした。インターネット接続を確認してページを再読み込みしてください。";
+    return;
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  function setStatus(id, message) { $(id).textContent = message || ""; }
+  function newId() { return "p" + state.nextId++; }
+  function invalidateOutput() {
+    state.printPages = null;
+    $("resultArea").hidden = true;
+    $("makePdfBtn").disabled = true;
+    $("downloadArea").replaceChildren();
+    setStatus("convertStatus", "");
+    setStatus("pdfStatus", "");
+    if (state.generatedUrl) URL.revokeObjectURL(state.generatedUrl);
+    state.generatedUrl = null;
+  }
+  function updateControls() {
+    const hasPages = state.pages.length > 0;
+    $("pageCount").textContent = state.pages.length + "ページ";
+    $("addBlankBtn").disabled = !hasPages;
+    $("appendBlankBtn").disabled = !hasPages;
+    $("deleteBtn").disabled = !state.selectedId;
+    $("convertBtn").disabled = !hasPages;
+  }
+  function pageDescription(page) {
+    return page.blank ? "白紙ページ" : `${page.fileName} ｜ ${page.pageIndex + 1}ページ目`;
+  }
+  function selectPage(id) {
+    state.selectedId = id;
+    document.querySelectorAll(".page-card").forEach(card => {
+      card.classList.toggle("selected", card.dataset.id === id);
+    });
+    updateControls();
+    renderReader();
+  }
+  function renderGrid() {
+    const grid = $("pageGrid");
+    grid.replaceChildren();
+    if (!state.pages.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.style.gridColumn = "1/-1";
+      empty.textContent = "PDFをアップロードすると、ページがここに表示されます。";
+      grid.append(empty);
+      state.selectedId = null;
+      updateControls();
+      renderReader();
+      return;
+    }
+    state.pages.forEach((page, index) => {
+      const card = document.createElement("div");
+      card.className = "page-card" + (page.id === state.selectedId ? " selected" : "");
+      card.dataset.id = page.id;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", `${index + 1}番目、${pageDescription(page)}`);
+      if (page.blank) {
+        const blank = document.createElement("div");
+        blank.className = "blank-preview";
+        blank.textContent = "白紙";
+        card.append(blank);
+      } else {
+        const canvas = document.createElement("canvas");
+        canvas.setAttribute("aria-label", "PDFページのプレビュー");
+        card.append(canvas);
+        renderThumbnail(page, canvas);
+      }
+      const number = document.createElement("div");
+      number.className = "page-no";
+      number.textContent = `${index + 1}`;
+      const meta = document.createElement("div");
+      meta.className = "page-meta";
+      meta.textContent = pageDescription(page);
+      card.append(number, meta);
+      card.addEventListener("click", () => selectPage(page.id));
+      grid.append(card);
+    });
+    if (state.sortable) state.sortable.destroy();
+    state.sortable = Sortable.create(grid, {
+      animation: 160,
+      delay: 180,
+      delayOnTouchOnly: true,
+      touchStartThreshold: 5,
+      onEnd: () => {
+        const ids = [...grid.children].map(el => el.dataset.id);
+        const byId = new Map(state.pages.map(page => [page.id, page]));
+        state.pages = ids.map(id => byId.get(id)).filter(Boolean);
+        invalidateOutput();
+        renderGrid();
+        setStatus("editStatus", "ページ順を変更しました。");
+      }
+    });
+    updateControls();
+    renderReader();
+  }
+
+  // 1枚を独立して折る方式。4ページ=[外表,内左,内右,外裏]。
+  // 印刷PDF上は [内左,内右,外裏,外表] の並び（既存の2,3,4,1変換）。
+  let readerIndex=0,readerFrame=0;
+  function getReaderSheets(){
+    const arr=[];
+    for(let i=0;i<state.pages.length;i+=4){
+      const group=state.pages.slice(i,i+4);
+      // 余り0：なし。余り1・2：無加工。余り3：変換結果 [2,3,白紙,1] に対応する紙面 [1,2,3,白紙]。
+      if(group.length===3)group.push({blank:true,autoBlank:true});
+      arr.push(group);
+    }
+    return arr;
+  }
+  function requestReaderRender(){if(readerFrame)return;readerFrame=requestAnimationFrame(()=>{readerFrame=0;renderReader();});}
+  // 閲覧画面：最初の外表→ 内側見開き→ 前の用紙の外裏＋次の用紙の外表→ ... →最後の外裏
+  function getReaderViews(sheets){
+    if(!sheets.length)return [];
+    const views=[];
+    const first=sheets[0];
+    views.push({pages:[first[0]],title:first.length===4?"1枚目：折った用紙の表側":"余りページ：そのまま出力",sheet:0,inside:false});
+    for(let i=0;i<sheets.length;i++){
+      const q=sheets[i],next=sheets[i+1];
+      if(q.length===4){
+        views.push({pages:[q[1],q[2]],title:`${i+1}枚目：開いた内側`,sheet:i,inside:true});
+        if(next){
+          views.push({pages:[q[3],next[0]],title:`${i+1}枚目の裏側 ＋ ${i+2}枚目の表側`,sheet:i+1,inside:false});
+        }else{
+          views.push({pages:[q[3]],title:`${i+1}枚目：折った用紙の裏側`,sheet:i,inside:false});
+        }
+      }else if(q.length===2){
+        // 前の用紙との境目にはすでに q[0] が表示されている。残る q[1] だけ追加。
+        views.push({pages:[q[1]],title:`余り2ページ：2ページ目（そのまま出力）`,sheet:i,inside:false});
+      }
+      // 余り1ページは直前の境目画面か、最初の単独画面ですでに表示済み。
+    }
+    return views;
+  }
+  function renderReader(){
+    const sheets=getReaderSheets(),views=getReaderViews(sheets),total=views.length;
+    if(readerIndex>=total)readerIndex=Math.max(0,total-1);
+    const prev=$("readerPrev"),next=$("readerNext");
+    prev.disabled=!total||readerIndex===0;next.disabled=!total||readerIndex===total-1;
+    $("readerSummary").textContent=`${Math.floor(state.pages.length/4)}枚の4ページ用紙 + 余り${state.pages.length%4}ページ`;
+    const book=$("readerBook");book.replaceChildren();book.classList.remove("inside");
+    if(!total){
+      $("readerPosition").textContent="PDF未読込";
+      $("readerMeta").textContent="";$("readerSheets").replaceChildren();
+      const msg=document.createElement("div");msg.className="empty";
+      msg.textContent="PDFを読み込むと、印刷後の読み順を確認できます。";book.append(msg);return;
+    }
+    const view=views[readerIndex];
+    if(view.inside)book.classList.add("inside");
+    view.pages.forEach(p=>{
+      const div=document.createElement("div");div.className="reader-paper"+(view.pages.length===1?" solo":"");
+      const visual=document.createElement("div");visual.className="paper-image";
+      if(p.blank){const label=document.createElement("div");label.className="vacant";label.textContent="白紙";visual.append(label);}
+      else if(p.thumb){const img=document.createElement("img");img.src=p.thumb;img.alt=`${p.fileName} の ${p.pageIndex+1}ページ目`;visual.append(img);}
+      else {const label=document.createElement("div");label.className="vacant";label.textContent="読み込み中";visual.append(label);}
+      div.append(visual);
+      const caption=document.createElement("div");caption.className="label";
+      caption.textContent=p.blank?"白紙（印刷上の空きページ）":`${p.fileName} / ${p.pageIndex+1}ページ目（編集順 ${state.pages.indexOf(p)+1}）`;
+      caption.title=caption.textContent;div.append(caption);book.append(div);
+    });
+    $("readerPosition").textContent=view.title;
+    $("readerMeta").textContent=`${readerIndex+1} / ${total} 画面 ｜ 完成用紙と余りページの印刷順`;
+    const nav=$("readerSheets");nav.replaceChildren();
+    const first=Math.max(0,Math.min(view.sheet-4,sheets.length-9)),last=Math.min(sheets.length,first+9);
+    for(let i=first;i<last;i++){
+      const btn=document.createElement("button");btn.type="button";btn.textContent=`用紙${i+1}`;
+      if(i===view.sheet)btn.className="active";
+      btn.addEventListener("click",()=>{const n=views.findIndex(v=>v.sheet===i);readerIndex=Math.max(0,n);renderReader();});nav.append(btn);
+    }
+  }
+  function stepReader(d){const total=getReaderViews(getReaderSheets()).length;readerIndex=Math.min(Math.max(0,readerIndex+d),Math.max(0,total-1));renderReader();}
+  $("readerPrev").addEventListener("click",()=>stepReader(-1));
+  $("readerNext").addEventListener("click",()=>stepReader(1));
+  $("readerStage").addEventListener("touchstart",e=>{if(e.touches.length===1)$("readerStage").dataset.touchX=String(e.touches[0].clientX)},{passive:true});
+  $("readerStage").addEventListener("touchend",e=>{const x=Number($("readerStage").dataset.touchX);if(Number.isFinite(x)&&e.changedTouches.length){const dx=e.changedTouches[0].clientX-x;if(Math.abs(dx)>45)stepReader(dx<0?1:-1);}delete $("readerStage").dataset.touchX;},{passive:true});
+  document.addEventListener("keydown",e=>{if(e.target.matches("input,textarea,select,[contenteditable]"))return;
+    if(e.key==="ArrowRight")stepReader(1);else if(e.key==="ArrowLeft")stepReader(-1);
+  });
+  renderReader();
+
+  async function renderThumbnail(page, canvas) {
+    try {
+      const source = state.sources[page.sourceIndex];
+      const pdfPage = await source.pdfjs.getPage(page.pageIndex + 1);
+      const base = pdfPage.getViewport({scale: 1});
+      const scale = Math.min(0.8, 260 / base.width, 360 / base.height);
+      const viewport = pdfPage.getViewport({scale});
+      const context = canvas.getContext("2d", {alpha: false});
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await pdfPage.render({canvasContext: context, viewport}).promise;
+      page.thumb = canvas.toDataURL("image/jpeg", 0.68);
+      if(state.pages.includes(page)) requestReaderRender();
+    } catch (error) {
+      canvas.width = 160; canvas.height = 220;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#555"; ctx.font = "12px sans-serif";
+      ctx.fillText("プレビュー不可", 12, 110);
+    }
+  }
+
+  $("fileInput").addEventListener("change", async event => {
+    const files = [...event.target.files].filter(file =>
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"));
+    if (!files.length) return;
+    $("fileInput").disabled = true;
+    setStatus("uploadStatus", "PDFを読み込んでいます…");
+    let added = 0;
+    for (const file of files) {
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const pdfjs = await pdfjsLib.getDocument({data: bytes.slice()}).promise;
+        const pdfLib = await PDFLib.PDFDocument.load(bytes, {ignoreEncryption: false});
+        const sourceIndex = state.sources.length;
+        state.sources.push({name: file.name, bytes, pdfjs, pdfLib});
+        for (let i = 0; i < pdfjs.numPages; i++) {
+          state.pages.push({
+            id: newId(), sourceIndex, fileName: file.name, pageIndex: i, blank: false
+          });
+        }
+        added++;
+      } catch (error) {
+        console.error(error);
+        alert(`${file.name} を読み込めませんでした。\nパスワード保護や破損したPDFでは読み込めない場合があります。`);
+      }
+    }
+    $("fileInput").disabled = false;
+    $("fileInput").value = "";
+    invalidateOutput();
+    renderGrid();
+    setStatus("uploadStatus", added ? `${added}ファイルを追加しました。合計${state.pages.length}ページです。` : "読み込めるPDFはありませんでした。");
+  });
+
+  function addBlank(afterSelected) {
+    const blank = {id: newId(), blank: true, fileName: "白紙", pageIndex: 0};
+    let at = state.pages.length;
+    if (afterSelected && state.selectedId) {
+      const index = state.pages.findIndex(p => p.id === state.selectedId);
+      if (index >= 0) at = index + 1;
+    }
+    state.pages.splice(at, 0, blank);
+    state.selectedId = blank.id;
+    invalidateOutput();
+    renderGrid();
+    setStatus("editStatus", "白紙ページを追加しました。");
+  }
+  $("addBlankBtn").addEventListener("click", () => addBlank(true));
+  $("appendBlankBtn").addEventListener("click", () => addBlank(false));
+  $("deleteBtn").addEventListener("click", () => {
+    const index = state.pages.findIndex(p => p.id === state.selectedId);
+    if (index < 0) return;
+    state.pages.splice(index, 1);
+    state.selectedId = state.pages[Math.min(index, state.pages.length - 1)]?.id || null;
+    invalidateOutput();
+    renderGrid();
+    setStatus("editStatus", "選択ページを削除しました。");
+  });
+
+  function createPrintOrder(pages) {
+    const output = [];
+    let i = 0;
+    while (i + 4 <= pages.length) {
+      output.push(pages[i + 1], pages[i + 2], pages[i + 3], pages[i]);
+      i += 4;
+    }
+    const remainder = pages.length - i;
+    if (remainder === 1) output.push(pages[i]);
+    else if (remainder === 2) output.push(pages[i], pages[i + 1]);
+    else if (remainder === 3) {
+      output.push(pages[i + 1], pages[i + 2],
+        {id: "auto-blank-" + Date.now(), blank: true, autoBlank: true},
+        pages[i]);
+    }
+    return output;
+  }
+  $("convertBtn").addEventListener("click", () => {
+    if (!state.pages.length) return;
+    state.printPages = createPrintOrder(state.pages);
+    const list = $("resultList");
+    list.replaceChildren();
+    state.printPages.forEach(page => {
+      const item = document.createElement("span");
+      item.className = "num" + (page.blank ? " blank" : "");
+      item.textContent = page.blank ? "白紙" : String(state.pages.findIndex(p => p.id === page.id) + 1);
+      item.title = page.blank ? "白紙ページ" : pageDescription(page);
+      list.append(item);
+    });
+    $("resultArea").hidden = false;
+    $("makePdfBtn").disabled = false;
+    setStatus("convertStatus", `${state.pages.length}ページを${state.printPages.length}ページの印刷順序に変換しました。`);
+    $("pdfStatus").textContent = "";
+    $("downloadArea").replaceChildren();
+  });
+
+  $("makePdfBtn").addEventListener("click", async () => {
+    if (!state.printPages) return;
+    const button = $("makePdfBtn");
+    button.disabled = true;
+    setStatus("pdfStatus", "PDFを作成しています…");
+    try {
+      const output = await PDFLib.PDFDocument.create();
+      let blankWidth = 595.28, blankHeight = 841.89;
+      const firstReal = state.pages.find(p => !p.blank);
+      if (firstReal) {
+        const source = state.sources[firstReal.sourceIndex];
+        const sourcePage = source.pdfLib.getPage(firstReal.pageIndex);
+        const size = sourcePage.getSize();
+        blankWidth = size.width; blankHeight = size.height;
+      }
+      for (const page of state.printPages) {
+        if (page.blank) {
+          output.addPage([blankWidth, blankHeight]);
+        } else {
+          const source = state.sources[page.sourceIndex];
+          const [copied] = await output.copyPages(source.pdfLib, [page.pageIndex]);
+          output.addPage(copied);
+        }
+      }
+      const bytes = await output.save();
+      const blob = new Blob([bytes], {type: "application/pdf"});
+      if (state.generatedUrl) URL.revokeObjectURL(state.generatedUrl);
+      state.generatedUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.className = "download";
+      link.href = state.generatedUrl;
+      link.download = "print_order.pdf";
+      link.textContent = "印刷用PDFをダウンロード";
+      $("downloadArea").replaceChildren(link);
+      setStatus("pdfStatus", `PDFを作成しました（${state.printPages.length}ページ）。`);
+    } catch (error) {
+      console.error(error);
+      setStatus("pdfStatus", "PDFを作成できませんでした。ファイルの状態やメモリ容量を確認してください。");
+    } finally {
+      button.disabled = !state.printPages;
+    }
+  });
+
+  window.addEventListener("beforeunload", () => {
+    if (state.generatedUrl) URL.revokeObjectURL(state.generatedUrl);
+  });
+})();
+</script>
+</body>
+</html>
